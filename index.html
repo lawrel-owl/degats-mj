@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dégâts du MJ</title>
-
   <style>
     * { box-sizing: border-box; }
 
@@ -13,29 +12,35 @@
       padding: 12px;
       background: #15121c;
       color: #f5eefb;
-      font: 16px system-ui, sans-serif;
       color-scheme: dark;
+      font: 16px system-ui, sans-serif;
     }
 
     main {
       max-width: 380px;
       margin: auto;
-      padding: 16px;
-      background: #221b2d;
-      border: 1px solid #493955;
-      border-radius: 16px;
+      display: grid;
+      gap: 10px;
     }
 
-    h1 { margin: 0 0 14px; font-size: 22px; }
+    h1 { margin: 0; font-size: 21px; }
 
-    form, label, .tokens { display: grid; }
-    form { gap: 12px; }
-    label, .tokens { gap: 6px; }
+    section, details, output {
+      padding: 12px;
+      border: 1px solid #493955;
+      border-radius: 12px;
+      background: #221b2d;
+    }
 
-    input, select, button {
+    .grille, form, label { display: grid; gap: 8px; }
+    form { margin-top: 10px; }
+    summary { cursor: pointer; font-weight: 650; }
+    p { margin: 0; overflow-wrap: anywhere; }
+
+    button, input, select {
       width: 100%;
-      min-height: 44px;
-      padding: 8px 10px;
+      min-height: 42px;
+      padding: 8px;
       border: 1px solid #665473;
       border-radius: 8px;
       background: #191420;
@@ -43,237 +48,356 @@
       font: inherit;
     }
 
-    button { font-weight: 700; cursor: pointer; }
+    button { cursor: pointer; font-weight: 650; }
     button:disabled { opacity: 0.55; cursor: default; }
 
-    button[type="submit"] {
-      background: #d9b7ff;
-      color: #261437;
-    }
-
-    fieldset {
-      min-width: 0;
-      margin: 0;
-      padding: 9px;
-      border: 1px solid #665473;
-      border-radius: 8px;
-    }
-
-    .nom, #etat {
-      margin: 0;
-      color: #dfd0eb;
-      font-size: 14px;
-      overflow-wrap: anywhere;
-    }
-
-    output {
-      display: block;
-      padding: 10px;
-      border-radius: 8px;
-      background: #191420;
-      color: #e9d3ff;
-      text-align: center;
-      font-size: 20px;
-      font-weight: 700;
-    }
-
-    output:empty, #etat:empty { display: none; }
+    #lancer { background: #d9b7ff; color: #261437; }
+    #etat { font-size: 14px; color: #e6d6ef; }
+    output { display: block; }
+    output strong { display: block; font-size: 21px; }
+    [hidden], #etat:empty, output:empty { display: none; }
   </style>
 </head>
 <body>
   <main>
     <h1>Dégâts du MJ</h1>
 
-    <form id="calculateur">
-      <fieldset class="tokens" id="tokens" disabled>
-        <legend>Tokens de la carte</legend>
+    <section class="grille" aria-label="Tokens">
+      <button id="choisir-attaquant" disabled>Définir comme attaquant</button>
+      <p id="nom-attaquant">Attaquant : aucun</p>
 
-        <button type="button" id="choisir-attaquant">
-          Définir comme attaquant
-        </button>
-        <p class="nom" id="nom-attaquant" aria-live="polite">
-          Attaquant : aucun
-        </p>
+      <button id="choisir-cible" disabled>Définir comme cible</button>
+      <p id="nom-cible">Cible : aucune</p>
+    </section>
 
-        <button type="button" id="choisir-cible">
-          Définir comme cible
-        </button>
-        <p class="nom" id="nom-cible" aria-live="polite">
-          Cible : aucune
-        </p>
-      </fieldset>
+    <details>
+      <summary>Configurer l’attaque</summary>
+      <form id="form-attaque">
+        <label>
+          Nom de l’attaque
+          <input id="attaque-nom" required placeholder="Masse">
+        </label>
+        <label>
+          Formule de dégâts, bonus compris
+          <input id="attaque-formule" required placeholder="1d6+2"
+                 autocapitalize="off" spellcheck="false">
+        </label>
+        <label>
+          Type de dégâts
+          <select id="attaque-type"></select>
+        </label>
+        <button id="sauver-attaque" disabled>Enregistrer sur l’attaquant</button>
+      </form>
+    </details>
 
-      <label>
-        Dégâts de départ
-        <input id="degats" type="number" inputmode="numeric"
-               min="0" step="1" value="11" required>
-      </label>
+    <details>
+      <summary>Configurer les défenses</summary>
+      <form id="form-defense">
+        <label>
+          Type de dégâts
+          <select id="defense-type"></select>
+        </label>
+        <label>
+          Défense pour ce type
+          <select id="defense-effet">
+            <option value="normal">Aucune</option>
+            <option value="resistance">Résistance</option>
+            <option value="vulnerabilite">Vulnérabilité</option>
+            <option value="immunite">Immunité</option>
+          </select>
+        </label>
+        <button id="sauver-defense" disabled>Enregistrer sur la cible</button>
+      </form>
+    </details>
 
-      <label>
-        Effet sur la cible
-        <select id="effet">
-          <option value="1">Normal</option>
-          <option value="0.5" selected>Résistance</option>
-          <option value="2">Vulnérabilité</option>
-          <option value="0">Immunité</option>
-        </select>
-      </label>
-
-      <button type="submit" id="calculer">Calculer</button>
-      <button type="button" id="lancer" disabled>
-        Lancer 1d6 + 2 avec Dice+
-      </button>
-
-      <p id="etat" role="status">
-        Les boutons de sélection et Dice+ s’activent dans Owlbear Rodeo.
-      </p>
-      <output id="resultat" aria-live="polite"></output>
-    </form>
+    <button id="lancer" disabled>Lancer les dégâts</button>
+    <p id="etat" role="status">Ouvre cette page depuis ta salle Owlbear Rodeo.</p>
+    <output id="resultat" aria-live="polite"></output>
   </main>
 
   <script>
-    const formulaire = document.querySelector("#calculateur");
-    const degats = document.querySelector("#degats");
-    const effet = document.querySelector("#effet");
-    const resultat = document.querySelector("#resultat");
+    const types = [
+      "Acide", "Contondant", "Feu", "Force", "Foudre", "Froid",
+      "Nécrotique", "Perforant", "Poison", "Psychique", "Radiant",
+      "Tonnerre", "Tranchant"
+    ];
 
-    formulaire.addEventListener("submit", (event) => {
-      event.preventDefault();
-
-      const total = Math.floor(degats.valueAsNumber * Number(effet.value));
-      const unite = total === 1 ? "point" : "points";
-      resultat.textContent = `${total} ${unite} de dégâts`;
-    });
-
-    formulaire.addEventListener("input", () => {
-      resultat.textContent = "";
-    });
+    for (const id of ["attaque-type", "defense-type"]) {
+      const menu = document.getElementById(id);
+      for (const type of types) {
+        menu.add(new Option(type, type));
+      }
+      menu.value = "Contondant";
+    }
   </script>
 
   <script type="module">
     import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
 
-    const formulaire = document.querySelector("#calculateur");
-    const boutonLancer = document.querySelector("#lancer");
-    const boutonCalculer = document.querySelector("#calculer");
-    const champDegats = document.querySelector("#degats");
-    const effet = document.querySelector("#effet");
-    const resultat = document.querySelector("#resultat");
-    const etat = document.querySelector("#etat");
-    const boutonsTokens = document.querySelector("#tokens");
+    const element = (id) => document.getElementById(id);
+    const cle = "io.github.lawrel-owl.degats-mj/fiche";
+    const source = `degats-mj-${crypto.randomUUID()}`;
+    const etat = element("etat");
+    const resultat = element("resultat");
+    const attaqueNom = element("attaque-nom");
+    const attaqueFormule = element("attaque-formule");
+    const attaqueType = element("attaque-type");
+    const defenseType = element("defense-type");
+    const defenseEffet = element("defense-effet");
+
+    const effets = {
+      normal: { nom: "Aucune défense", multiplicateur: 1 },
+      resistance: { nom: "Résistance", multiplicateur: 0.5 },
+      vulnerabilite: { nom: "Vulnérabilité", multiplicateur: 2 },
+      immunite: { nom: "Immunité", multiplicateur: 0 }
+    };
 
     const tokens = { attaquant: null, cible: null };
+    let occupe = false;
     let lancerEnCours;
 
-    function bloquerPendantLancer(bloquer) {
-      boutonLancer.disabled = bloquer;
-      boutonCalculer.disabled = bloquer;
-      champDegats.readOnly = bloquer;
-      effet.disabled = bloquer;
-      boutonsTokens.disabled = bloquer;
+    function fiche(token) {
+      return token?.metadata?.[cle] ?? {};
+    }
+
+    function nom(token) {
+      return token?.name || "Token sans nom";
+    }
+
+    function actualiserBoutons() {
+      const attaque = fiche(tokens.attaquant).attaque;
+      element("choisir-attaquant").disabled = occupe;
+      element("choisir-cible").disabled = occupe;
+      element("sauver-attaque").disabled = occupe || !tokens.attaquant;
+      element("sauver-defense").disabled = occupe || !tokens.cible;
+      element("lancer").disabled = occupe || !attaque || !tokens.cible;
+      element("lancer").textContent = attaque
+        ? `Lancer les dégâts · ${attaque.nom}`
+        : "Lancer les dégâts";
+    }
+
+    function afficherDefense() {
+      const defenses = fiche(tokens.cible).defenses ?? {};
+      defenseEffet.value = defenses[defenseType.value] ?? "normal";
+    }
+
+    async function choisirToken(role) {
+      occupe = true;
+      actualiserBoutons();
+
+      try {
+        const choix = await OBR.player.getSelection();
+        if (choix?.length !== 1) {
+          etat.textContent = "Sélectionne un seul token sur la carte.";
+          return;
+        }
+
+        const [token] = await OBR.scene.items.getItems(choix);
+        if (!token) {
+          etat.textContent = "Le token sélectionné est introuvable.";
+          return;
+        }
+
+        tokens[role] = token;
+        const libelle = role === "attaquant" ? "Attaquant" : "Cible";
+        element(`nom-${role}`).textContent = `${libelle} : ${nom(token)}`;
+        resultat.textContent = "";
+
+        if (role === "attaquant") {
+          const attaque = fiche(token).attaque;
+          attaqueNom.value = attaque?.nom ?? "";
+          attaqueFormule.value = attaque?.formule ?? "";
+          attaqueType.value = attaque?.type ?? "Contondant";
+          etat.textContent = attaque ? "" : "Configure d’abord l’attaque de ce token.";
+        } else {
+          afficherDefense();
+          etat.textContent = "";
+        }
+      } catch {
+        etat.textContent = "Impossible de lire le token. Vérifie que la scène est ouverte.";
+      } finally {
+        occupe = false;
+        actualiserBoutons();
+      }
+    }
+
+    async function enregistrer(id, modifierFiche) {
+      occupe = true;
+      actualiserBoutons();
+
+      try {
+        await OBR.scene.items.updateItems([id], (items) => {
+          for (const item of items) {
+            item.metadata[cle] = modifierFiche(fiche(item));
+          }
+        });
+
+        const [token] = await OBR.scene.items.getItems([id]);
+        if (!token) throw new Error("Token introuvable");
+
+        for (const role of ["attaquant", "cible"]) {
+          if (tokens[role]?.id === id) tokens[role] = token;
+        }
+
+        resultat.textContent = "";
+        etat.textContent = `Fiche enregistrée sur ${nom(token)}.`;
+      } catch {
+        etat.textContent = "Impossible d’enregistrer la fiche sur ce token.";
+      } finally {
+        occupe = false;
+        actualiserBoutons();
+      }
     }
 
     function terminerLancer(rollId) {
-      if (!lancerEnCours || lancerEnCours.rollId !== rollId) {
-        return false;
-      }
+      if (!lancerEnCours || lancerEnCours.rollId !== rollId) return;
 
-      clearTimeout(lancerEnCours.delai);
+      const lancer = lancerEnCours;
+      clearTimeout(lancer.delai);
       lancerEnCours = undefined;
-      bloquerPendantLancer(false);
-      return true;
-    }
-
-    function activerChoix(role, libelle) {
-      const bouton = document.querySelector(`#choisir-${role}`);
-      const nom = document.querySelector(`#nom-${role}`);
-
-      bouton.addEventListener("click", async () => {
-        try {
-          const selection = await OBR.player.getSelection();
-
-          if (selection?.length !== 1) {
-            etat.textContent = "Sélectionne un seul token sur la carte.";
-            return;
-          }
-
-          const [token] = await OBR.scene.items.getItems(selection);
-          if (!token) {
-            etat.textContent = "Le token sélectionné est introuvable.";
-            return;
-          }
-
-          tokens[role] = token;
-          nom.textContent = `${libelle} : ${tokens[role].name || "Sans nom"}`;
-          etat.textContent = "";
-        } catch {
-          etat.textContent = "Impossible de lire la sélection. Vérifie que la scène est ouverte.";
-        }
-      });
+      occupe = false;
+      actualiserBoutons();
+      return lancer;
     }
 
     OBR.onReady(() => {
-      const source = `degats-mj-${crypto.randomUUID()}`;
+      element("choisir-attaquant").addEventListener("click", () => choisirToken("attaquant"));
+      element("choisir-cible").addEventListener("click", () => choisirToken("cible"));
+      defenseType.addEventListener("change", afficherDefense);
 
-      activerChoix("attaquant", "Attaquant");
-      activerChoix("cible", "Cible");
+      element("form-attaque").addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (occupe || !tokens.attaquant) return;
+
+        const attaque = {
+          nom: attaqueNom.value.trim(),
+          formule: attaqueFormule.value.trim(),
+          type: attaqueType.value
+        };
+
+        if (!attaque.nom || !attaque.formule) {
+          etat.textContent = "Indique le nom et la formule de l’attaque.";
+          return;
+        }
+
+        enregistrer(tokens.attaquant.id, (ancienneFiche) => ({
+          ...ancienneFiche,
+          attaque
+        }));
+      });
+
+      element("form-defense").addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (occupe || !tokens.cible) return;
+
+        const type = defenseType.value;
+        const effet = defenseEffet.value;
+
+        enregistrer(tokens.cible.id, (ancienneFiche) => ({
+          ...ancienneFiche,
+          defenses: { ...ancienneFiche.defenses, [type]: effet }
+        }));
+      });
 
       OBR.broadcast.onMessage(`${source}/roll-result`, ({ data }) => {
-        if (!terminerLancer(data?.rollId)) return;
+        const lancer = terminerLancer(data?.rollId);
+        if (!lancer) return;
 
         const total = data.result?.totalValue;
-        if (!Number.isInteger(total) || total < 0) {
+        if (!Number.isFinite(total)) {
           etat.textContent = "Dice+ a renvoyé un total invalide.";
           return;
         }
 
-        champDegats.value = total;
-        etat.textContent = `Total du lancer Dice+ : ${total}`;
-        formulaire.requestSubmit();
+        const degats = Math.floor(Math.max(0, total) * lancer.effet.multiplicateur);
+        const titre = document.createElement("strong");
+        titre.textContent = `${degats} ${degats === 1 ? "point" : "points"} de dégâts`;
+
+        const detail = document.createElement("span");
+        detail.textContent =
+          `${lancer.attaque.nom} · ${total} · ${lancer.attaque.type} · ${lancer.effet.nom}`;
+
+        resultat.replaceChildren(titre, detail);
+        etat.textContent = "";
       });
 
       OBR.broadcast.onMessage(`${source}/roll-error`, ({ data }) => {
-        if (!terminerLancer(data?.rollId)) return;
-        etat.textContent = "Dice+ n’a pas pu effectuer le lancer.";
+        if (terminerLancer(data?.rollId)) {
+          etat.textContent = "Dice+ a refusé le lancer. Vérifie la formule enregistrée.";
+        }
       });
 
-      boutonLancer.addEventListener("click", async () => {
-        if (lancerEnCours) return;
+      element("lancer").addEventListener("click", async () => {
+        if (occupe || !tokens.attaquant || !tokens.cible) return;
+
+        occupe = true;
+        actualiserBoutons();
+        resultat.textContent = "";
+        etat.textContent = "Lecture de l’attaque et de la cible…";
 
         const rollId = crypto.randomUUID();
-        bloquerPendantLancer(true);
-        resultat.textContent = "";
-        etat.textContent = "Lancer en cours…";
-
-        const delai = setTimeout(() => {
-          if (!terminerLancer(rollId)) return;
-          etat.textContent = "Pas de réponse. Vérifie que Dice+ est actif dans la salle.";
-        }, 15000);
-
-        lancerEnCours = { rollId, delai };
 
         try {
+          const attaquantId = tokens.attaquant.id;
+          const cibleId = tokens.cible.id;
+          const items = await OBR.scene.items.getItems([...new Set([attaquantId, cibleId])]);
+          const attaquant = items.find((item) => item.id === attaquantId);
+          const cible = items.find((item) => item.id === cibleId);
+
+          if (!attaquant || !cible) {
+            etat.textContent = "Resélectionne les tokens. L’un d’eux a quitté la scène.";
+            return;
+          }
+
+          tokens.attaquant = attaquant;
+          tokens.cible = cible;
+
+          const attaque = fiche(attaquant).attaque;
+          if (!attaque) {
+            etat.textContent = "Enregistre d’abord une attaque sur ce token.";
+            return;
+          }
+
+          const defense = fiche(cible).defenses?.[attaque.type];
+          const effet = effets[defense] ?? effets.normal;
           const playerName = await OBR.player.getName();
-          if (lancerEnCours?.rollId !== rollId) return;
+
+          lancerEnCours = {
+            rollId,
+            attaque,
+            effet,
+            delai: setTimeout(() => {
+              if (terminerLancer(rollId)) {
+                etat.textContent = "Pas de réponse. Vérifie que Dice+ est actif dans la salle.";
+              }
+            }, 15000)
+          };
+
+          etat.textContent = `Lancer en cours · ${attaque.formule}`;
 
           await OBR.broadcast.sendMessage("dice-plus/roll-request", {
             rollId,
             playerId: OBR.player.id,
             playerName,
             rollTarget: "self",
-            diceNotation: "1d6+2",
+            diceNotation: attaque.formule,
             showResults: false,
             timestamp: Date.now(),
             source
           }, { destination: "ALL" });
         } catch {
-          if (!terminerLancer(rollId)) return;
-          etat.textContent = "Impossible d’envoyer le lancer à Dice+.";
+          terminerLancer(rollId);
+          etat.textContent = "Impossible de préparer ou d’envoyer le lancer à Dice+.";
+        } finally {
+          if (!lancerEnCours) {
+            occupe = false;
+            actualiserBoutons();
+          }
         }
       });
 
-      bloquerPendantLancer(false);
-      etat.textContent = "";
+      etat.textContent = "Sélectionne un token sur la carte pour commencer.";
+      actualiserBoutons();
     });
   </script>
 </body>
