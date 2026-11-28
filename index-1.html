@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dégâts du MJ</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      background: #15121c;
+      color: #f5eefb;
+      font: 16px system-ui, sans-serif;
+      color-scheme: dark;
+    }
+
+    main {
+      max-width: 380px;
+      margin: auto;
+      padding: 16px;
+      background: #221b2d;
+      border: 1px solid #493955;
+      border-radius: 16px;
+    }
+
+    h1 { margin: 0 0 14px; font-size: 22px; }
+
+    form, label, .tokens { display: grid; }
+    form { gap: 12px; }
+    label, .tokens { gap: 6px; }
+
+    input, select, button {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid #665473;
+      border-radius: 8px;
+      background: #191420;
+      color: inherit;
+      font: inherit;
+    }
+
+    button { font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: default; }
+
+    button[type="submit"] {
+      background: #d9b7ff;
+      color: #261437;
+    }
+
+    fieldset {
+      min-width: 0;
+      margin: 0;
+      padding: 9px;
+      border: 1px solid #665473;
+      border-radius: 8px;
+    }
+
+    .nom, #etat {
+      margin: 0;
+      color: #dfd0eb;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    output {
+      display: block;
+      padding: 10px;
+      border-radius: 8px;
+      background: #191420;
+      color: #e9d3ff;
+      text-align: center;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    output:empty, #etat:empty { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Dégâts du MJ</h1>
+
+    <form id="calculateur">
+      <fieldset class="tokens" id="tokens" disabled>
+        <legend>Tokens de la carte</legend>
+
+        <button type="button" id="choisir-attaquant">
+          Définir comme attaquant
+        </button>
+        <p class="nom" id="nom-attaquant" aria-live="polite">
+          Attaquant : aucun
+        </p>
+
+        <button type="button" id="choisir-cible">
+          Définir comme cible
+        </button>
+        <p class="nom" id="nom-cible" aria-live="polite">
+          Cible : aucune
+        </p>
+      </fieldset>
+
+      <label>
+        Dégâts de départ
+        <input id="degats" type="number" inputmode="numeric"
+               min="0" step="1" value="11" required>
+      </label>
+
+      <label>
+        Effet sur la cible
+        <select id="effet">
+          <option value="1">Normal</option>
+          <option value="0.5" selected>Résistance</option>
+          <option value="2">Vulnérabilité</option>
+          <option value="0">Immunité</option>
+        </select>
+      </label>
+
+      <button type="submit" id="calculer">Calculer</button>
+      <button type="button" id="lancer" disabled>
+        Lancer 1d6 + 2 avec Dice+
+      </button>
+
+      <p id="etat" role="status">
+        Les boutons de sélection et Dice+ s’activent dans Owlbear Rodeo.
+      </p>
+      <output id="resultat" aria-live="polite"></output>
+    </form>
+  </main>
+
+  <script>
+    const formulaire = document.querySelector("#calculateur");
+    const degats = document.querySelector("#degats");
+    const effet = document.querySelector("#effet");
+    const resultat = document.querySelector("#resultat");
+
+    formulaire.addEventListener("submit", (event) => {
+      event.preventDefault();
+
+      const total = Math.floor(degats.valueAsNumber * Number(effet.value));
+      const unite = total === 1 ? "point" : "points";
+      resultat.textContent = `${total} ${unite} de dégâts`;
+    });
+
+    formulaire.addEventListener("input", () => {
+      resultat.textContent = "";
+    });
+  </script>
+
+  <script type="module">
+    import OBR from "https://esm.sh/@owlbear-rodeo/sdk";
+
+    const formulaire = document.querySelector("#calculateur");
+    const boutonLancer = document.querySelector("#lancer");
+    const boutonCalculer = document.querySelector("#calculer");
+    const champDegats = document.querySelector("#degats");
+    const effet = document.querySelector("#effet");
+    const resultat = document.querySelector("#resultat");
+    const etat = document.querySelector("#etat");
+    const boutonsTokens = document.querySelector("#tokens");
+
+    const tokens = { attaquant: null, cible: null };
+    let lancerEnCours;
+
+    function bloquerPendantLancer(bloquer) {
+      boutonLancer.disabled = bloquer;
+      boutonCalculer.disabled = bloquer;
+      champDegats.readOnly = bloquer;
+      effet.disabled = bloquer;
+      boutonsTokens.disabled = bloquer;
+    }
+
+    function terminerLancer(rollId) {
+      if (!lancerEnCours || lancerEnCours.rollId !== rollId) {
+        return false;
+      }
+
+      clearTimeout(lancerEnCours.delai);
+      lancerEnCours = undefined;
+      bloquerPendantLancer(false);
+      return true;
+    }
+
+    function activerChoix(role, libelle) {
+      const bouton = document.querySelector(`#choisir-${role}`);
+      const nom = document.querySelector(`#nom-${role}`);
+
+      bouton.addEventListener("click", async () => {
+        try {
+          const selection = await OBR.player.getSelection();
+
+          if (selection?.length !== 1) {
+            etat.textContent = "Sélectionne un seul token sur la carte.";
+            return;
+          }
+
+          const [token] = await OBR.scene.items.getItems(selection);
+          if (!token) {
+            etat.textContent = "Le token sélectionné est introuvable.";
+            return;
+          }
+
+          tokens[role] = token;
+          nom.textContent = `${libelle} : ${tokens[role].name || "Sans nom"}`;
+          etat.textContent = "";
+        } catch {
+          etat.textContent = "Impossible de lire la sélection. Vérifie que la scène est ouverte.";
+        }
+      });
+    }
+
+    OBR.onReady(() => {
+      const source = `degats-mj-${crypto.randomUUID()}`;
+
+      activerChoix("attaquant", "Attaquant");
+      activerChoix("cible", "Cible");
+
+      OBR.broadcast.onMessage(`${source}/roll-result`, ({ data }) => {
+        if (!terminerLancer(data?.rollId)) return;
+
+        const total = data.result?.totalValue;
+        if (!Number.isInteger(total) || total < 0) {
+          etat.textContent = "Dice+ a renvoyé un total invalide.";
+          return;
+        }
+
+        champDegats.value = total;
+        etat.textContent = `Total du lancer Dice+ : ${total}`;
+        formulaire.requestSubmit();
+      });
+
+      OBR.broadcast.onMessage(`${source}/roll-error`, ({ data }) => {
+        if (!terminerLancer(data?.rollId)) return;
+        etat.textContent = "Dice+ n’a pas pu effectuer le lancer.";
+      });
+
+      boutonLancer.addEventListener("click", async () => {
+        if (lancerEnCours) return;
+
+        const rollId = crypto.randomUUID();
+        bloquerPendantLancer(true);
+        resultat.textContent = "";
+        etat.textContent = "Lancer en cours…";
+
+        const delai = setTimeout(() => {
+          if (!terminerLancer(rollId)) return;
+          etat.textContent = "Pas de réponse. Vérifie que Dice+ est actif dans la salle.";
+        }, 15000);
+
+        lancerEnCours = { rollId, delai };
+
+        try {
+          const playerName = await OBR.player.getName();
+          if (lancerEnCours?.rollId !== rollId) return;
+
+          await OBR.broadcast.sendMessage("dice-plus/roll-request", {
+            rollId,
+            playerId: OBR.player.id,
+            playerName,
+            rollTarget: "self",
+            diceNotation: "1d6+2",
+            showResults: false,
+            timestamp: Date.now(),
+            source
+          }, { destination: "ALL" });
+        } catch {
+          if (!terminerLancer(rollId)) return;
+          etat.textContent = "Impossible d’envoyer le lancer à Dice+.";
+        }
+      });
+
+      bloquerPendantLancer(false);
+      etat.textContent = "";
+    });
+  </script>
+</body>
+</html>
