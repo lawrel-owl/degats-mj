@@ -1,0 +1,12 @@
+{
+  "name": "Dégâts du MJ",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "action": {
+    "title": "Dégâts du MJ",
+    "icon": "https://lawrel-owl.github.io/degats-mj/icon.svg",
+    "popover": "https://lawrel-owl.github.io/degats-mj/index.html",
+    "width": 380,
+    "height": 560
+  }
+}
